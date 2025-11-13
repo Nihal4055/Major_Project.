@@ -1,0 +1,134 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: virtuapharmx-postgres
+    environment:
+      POSTGRES_DB: virtuapharmx
+      POSTGRES_USER: virtuapharmx
+      POSTGRES_PASSWORD: virtuapharmx_secure_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schemas:/docker-entrypoint-initdb.d
+    networks:
+      - virtuapharmx-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U virtuapharmx"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: virtuapharmx-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - virtuapharmx-network
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: virtuapharmx-backend
+    environment:
+      - DATABASE_URL=postgresql://virtuapharmx:virtuapharmx_secure_password@postgres:5432/virtuapharmx
+      - REDIS_URL=redis://redis:6379/0
+      - PYTHONUNBUFFERED=1
+      - WORKERS=4
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - backend_models:/app/models
+    networks:
+      - virtuapharmx-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Celery Worker
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: virtuapharmx-celery-worker
+    environment:
+      - DATABASE_URL=postgresql://virtuapharmx:virtuapharmx_secure_password@postgres:5432/virtuapharmx
+      - REDIS_URL=redis://redis:6379/0
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./backend:/app
+      - backend_models:/app/models
+    networks:
+      - virtuapharmx-network
+    depends_on:
+      - postgres
+      - redis
+      - backend
+    command: celery -A api.celery_app worker --loglevel=info --concurrency=2
+
+  # Frontend (Next.js)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: virtuapharmx-frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NODE_ENV=development
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - virtuapharmx-network
+    depends_on:
+      - backend
+    command: npm run dev
+
+  # Nginx Reverse Proxy (Production)
+  nginx:
+    image: nginx:alpine
+    container_name: virtuapharmx-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+    networks:
+      - virtuapharmx-network
+    depends_on:
+      - backend
+      - frontend
+    profiles:
+      - production
+
+networks:
+  virtuapharmx-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  backend_models:

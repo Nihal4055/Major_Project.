@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir:*)",
+      "Bash(timeout /t 5 /nobreak)",
+      "Bash(nul)",
+      "Bash(dir:*)",
+      "Bash(findstr:*)",
+      "Bash(core/optimization/__init__.py)",
+      "Bash(core/admet/__init__.py)",
+      "Bash(core/screening/__init__.py)",
+      "Bash(core/objectives/__init__.py)",
+      "Bash(models/__init__.py)",
+      "Bash(data/__init__.py)",
+      "Bash(utils/__init__.py)",
+      "Bash(\"C:\\Users\\nihsh\\Desktop\\Finale\\virtuapharmx\\backend\\core\\optimization\\__init__.py\")",
+      "Bash(\"C:\\Users\\nihsh\\Desktop\\Finale\\virtuapharmx\\backend\\core\\admet\\__init__.py\")",
+      "Bash(\"C:\\Users\\nihsh\\Desktop\\Finale\\virtuapharmx\\backend\\core\\screening\\__init__.py\")"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
